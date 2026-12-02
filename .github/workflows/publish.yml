@@ -35,7 +35,7 @@ jobs:
           uv run --isolated --no-project --with dist/*.whl python -c
           "import importlib.resources as r;
           f = r.files('wagtail_block_clipboard');
-          assert all((f / p).is_file() for p in ('templates/wagtail_block_clipboard/icons/clipboard.svg', 'static/wagtail_block_clipboard/block-clipboard.css', 'locale/fr/LC_MESSAGES/django.mo'))"
+          assert all((f / p).is_file() for p in ('static/wagtail_block_clipboard/block-clipboard.js', 'static/wagtail_block_clipboard/clear-on-login.js', 'static/wagtail_block_clipboard/block-clipboard.css', 'locale/fr/LC_MESSAGES/django.mo'))"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dist

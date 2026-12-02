@@ -16,23 +16,18 @@
   const PAYLOAD_VERSION = 1;
   // ponytail: fixed size, make it a setting if editors ask for more.
   const MAX_ENTRIES = 4;
-  const CONFIRMATION_DURATION = 2000;
 
   /* ── Block definitions and states ───────────────────────────────────────────── */
 
   const isPlainObject = (value) =>
     !!value && typeof value === 'object' && !Array.isArray(value);
-  const isStreamDef = (blockDef) =>
-    Array.isArray(blockDef && blockDef.groupedChildBlockDefs);
+  const isStreamDef = (blockDef) => Array.isArray(blockDef?.groupedChildBlockDefs);
   const isStructDef = (blockDef) =>
-    !!blockDef && isPlainObject(blockDef.childBlockDefsByName) && !isStreamDef(blockDef);
-  const isListDef = (blockDef) =>
-    !!(blockDef && blockDef.childBlockDef) && !isStreamDef(blockDef);
-  const blockClassOf = (blockDef) =>
-    (blockDef && blockDef.meta && blockDef.meta.blockClass) || null;
+    isPlainObject(blockDef?.childBlockDefsByName) && !isStreamDef(blockDef);
+  const isListDef = (blockDef) => !!blockDef?.childBlockDef;
+  const blockClassOf = (blockDef) => blockDef?.meta?.blockClass || null;
   // Draftail's getState() returns a Draft.js EditorState, which is not JSON.
-  const isEditorState = (value) =>
-    !!value && typeof value.getCurrentContent === 'function';
+  const isEditorState = (value) => typeof value?.getCurrentContent === 'function';
 
   const newId = () => crypto.randomUUID();
 
@@ -67,9 +62,9 @@
     }
     if (isStreamDef(blockDef) && Array.isArray(state)) {
       return state.flatMap((item) => {
-        const childDef = item && blockDef.childBlockDefsByName[item.type];
+        const childDef = blockDef.childBlockDefsByName[item?.type];
         if (!childDef) {
-          dropped.push((item && item.type) || '?');
+          dropped.push(item?.type || '?');
           return [];
         }
         return [{ ...item, id: newId(), value: pruneState(item.value, childDef, dropped) }];
@@ -79,7 +74,7 @@
       return state.map((item) => ({
         ...item,
         id: newId(),
-        value: pruneState(item && item.value, blockDef.childBlockDef, dropped),
+        value: pruneState(item?.value, blockDef.childBlockDef, dropped),
       }));
     }
     return state;
@@ -156,8 +151,9 @@
 
   /* ── Messages ───────────────────────────────────────────────────────────────── */
 
-  const stringsElement = document.getElementById('wagtail-block-clipboard-strings');
-  const strings = stringsElement ? JSON.parse(stringsElement.textContent) : {};
+  const strings = JSON.parse(
+    document.getElementById('wagtail-block-clipboard-strings').textContent,
+  );
   const t = (key, values = {}) =>
     Object.entries(values).reduce(
       (text, [name, value]) => text.replace(`{${name}}`, value),
@@ -167,19 +163,6 @@
   function notify(text, type) {
     document.dispatchEvent(
       new CustomEvent('w-messages:add', { detail: { clear: true, text, type } }),
-    );
-  }
-
-  function relativeTime(iso) {
-    const seconds = (Date.now() - new Date(iso).getTime()) / 1000;
-    if (Number.isNaN(seconds)) return '';
-    const [unit, size] = [
-      ['day', 86400],
-      ['hour', 3600],
-    ].find(([, unitSize]) => seconds >= unitSize) || ['minute', 60];
-    return new Intl.RelativeTimeFormat(document.documentElement.lang || 'en').format(
-      -Math.max(1, Math.round(seconds / size)),
-      unit,
     );
   }
 
@@ -205,7 +188,6 @@
   function buildPayload(child) {
     const sequenceDef = child.sequence.blockDef;
     const inList = isListDef(sequenceDef);
-    const meta = child.blockDef.meta || {};
     const titleInput = document.querySelector('input[name="title"]');
     return {
       version: PAYLOAD_VERSION,
@@ -215,14 +197,13 @@
       type: inList ? null : child.type,
       blockClass: blockClassOf(child.blockDef),
       // A ListBlock's child often has no label of its own: use the list's.
-      label: meta.label || (sequenceDef.meta && sequenceDef.meta.label) || child.type || '',
+      label: child.blockDef.meta?.label || sequenceDef.meta?.label || child.type || '',
       state: serializeState(child.getDuplicatedState().value),
-      copiedAt: new Date().toISOString(),
-      source: (titleInput && titleInput.value) || document.title,
+      source: titleInput?.value || document.title,
     };
   }
 
-  function copy(child, button) {
+  function copy(child) {
     try {
       const payload = buildPayload(child);
       const others = readEntries().filter((entry) => entry.blockId !== payload.blockId);
@@ -233,14 +214,6 @@
       notify(t('copyFailed'), 'error');
       return;
     }
-    // The message area is at the top of the page, often scrolled away: confirm on the button too.
-    const use = button.querySelector('use');
-    button.title = t('copied');
-    use.setAttribute('href', '#icon-check');
-    setTimeout(() => {
-      button.title = t('copy');
-      use.setAttribute('href', '#icon-clipboard');
-    }, CONFIRMATION_DURATION);
     notify(t('copiedMessage'), 'success');
   }
 
@@ -255,12 +228,12 @@
         'data-streamfield-action': 'COPY',
         'title': t('copy'),
       },
-      [icon('clipboard')],
+      [icon('clipboard-list')],
     );
     button.addEventListener('click', (event) => {
       // The block header collapses the block on click.
       event.stopPropagation();
-      copy(child, button);
+      copy(child);
     });
     const deleteButton = container.querySelector('[data-streamfield-action="DELETE"]');
     container.insertBefore(button, deleteButton);
@@ -278,13 +251,7 @@
   /** Why the payload cannot be pasted in the sequence, or null when it can. */
   function refusal(payload, sequence) {
     if (!findPasteTarget(payload, sequence.blockDef)) {
-      // A page's own StreamField has no label, unlike the blocks nested in it.
-      const target = (sequence.blockDef.meta || {}).label;
-      return t(target ? 'incompatible' : 'incompatibleHere', {
-        label: payload.label,
-        source: payload.source,
-        target,
-      });
+      return t('incompatible', { label: payload.label, source: payload.source });
     }
     return limitReached(sequence, payload.type) ? t('limitReached') : null;
   }
@@ -315,69 +282,41 @@
       document.body.append(dialog);
     }
 
-    const render = () => {
-      const entries = readEntries();
-      if (!entries.length) {
-        dialog.close();
-        return;
+    const entries = readEntries();
+    if (!entries.length) return;
+
+    const closeButton = element(
+      'button',
+      { type: 'button', class: 'button button-secondary button-small' },
+      [t('close')],
+    );
+    closeButton.addEventListener('click', () => dialog.close());
+
+    const items = entries.map((payload) => {
+      const reason = refusal(payload, sequence);
+      const pasteButton = element('button', { type: 'button', class: 'wbc-entry' }, [
+        element('strong', {}, [payload.label]),
+        element('span', {}, [t('from', { source: payload.source })]),
+      ]);
+      if (reason) {
+        // Kept focusable, so the reason is read out; the click does nothing.
+        pasteButton.setAttribute('aria-disabled', 'true');
+        pasteButton.append(element('span', { class: 'wbc-reason' }, [reason]));
       }
-      const closeButton = element(
-        'button',
-        { type: 'button', class: 'button button-secondary button-small' },
-        [t('close')],
-      );
-      closeButton.addEventListener('click', () => dialog.close());
-
-      const items = entries.map((payload) => {
-        const reason = refusal(payload, sequence);
-        const pasteButton = element(
-          'button',
-          { type: 'button', class: 'wbc-entry' },
-          [
-            element('strong', {}, [payload.label]),
-            element('span', {}, [
-              [t('from', { source: payload.source }), relativeTime(payload.copiedAt)]
-                .filter(Boolean)
-                .join(' · '),
-            ]),
-          ],
-        );
-        if (reason) {
-          // Kept focusable, so the reason is read out; the click does nothing.
-          pasteButton.setAttribute('aria-disabled', 'true');
-          pasteButton.append(element('span', { class: 'wbc-reason' }, [reason]));
-        }
-        pasteButton.addEventListener('click', () => {
-          if (reason) return;
-          dialog.close();
-          paste(sequence, control.index, payload);
-        });
-
-        const removeButton = element(
-          'button',
-          {
-            type: 'button',
-            class: 'button button--icon text-replace button-secondary button-small',
-            title: t('remove', { label: payload.label }),
-          },
-          [icon('bin')],
-        );
-        removeButton.addEventListener('click', () => {
-          writeEntries(readEntries().filter((entry) => entry.blockId !== payload.blockId));
-          render();
-        });
-        return element('li', {}, [pasteButton, removeButton]);
+      pasteButton.addEventListener('click', () => {
+        if (reason) return;
+        dialog.close();
+        paste(sequence, control.index, payload);
       });
+      return element('li', {}, [pasteButton]);
+    });
 
-      dialog.replaceChildren(
-        element('h2', { id: 'wbc-dialog-title' }, [t('dialogTitle')]),
-        element('ul', {}, items),
-        closeButton,
-      );
-    };
-
-    render();
-    if (readEntries().length) dialog.showModal();
+    dialog.replaceChildren(
+      element('h2', { id: 'wbc-dialog-title' }, [t('paste')]),
+      element('ul', {}, items),
+      closeButton,
+    );
+    dialog.showModal();
   }
 
   function addPasteButton(sequence, control) {
@@ -389,7 +328,7 @@
         'title': t('paste'),
         'data-block-clipboard-paste': '',
       },
-      [icon('clipboard')],
+      [icon('clipboard-list')],
     );
     button.addEventListener('click', () => openDialog(sequence, control));
 
@@ -416,7 +355,7 @@
   // classes it exposes are wrapped. Move to the official API if #8339 lands.
   function patch(blocks) {
     [blocks.StreamBlock, blocks.ListBlock].forEach((sequenceClass) => {
-      const proto = sequenceClass && sequenceClass.prototype;
+      const proto = sequenceClass?.prototype;
       if (!proto || proto.wagtailBlockClipboard) return;
       proto.wagtailBlockClipboard = true;
 
@@ -436,32 +375,9 @@
     });
   }
 
-  // This script loads before the StreamField one, which only exists on editing views:
-  // patch as soon as it publishes its classes, before any block is rendered.
-  let streamField = window.wagtailStreamField;
-  if (streamField && streamField.blocks) {
-    patch(streamField.blocks);
-  } else {
-    Object.defineProperty(window, 'wagtailStreamField', {
-      configurable: true,
-      get: () => streamField,
-      set(value) {
-        streamField = value;
-        if (value && value.blocks) patch(value.blocks);
-      },
-    });
-  }
-
-  // On a shared computer, copied blocks must not outlive the session. The login page is
-  // where every way out of a session ends up (logout, expiry, browser reopened).
-  document.addEventListener('DOMContentLoaded', () => {
-    if (!document.querySelector('form.login-form')) return;
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Storage disabled: nothing to clear.
-    }
-  });
+  // Loaded after the StreamField script (when the form has one), before any block is
+  // rendered.
+  if (window.wagtailStreamField?.blocks) patch(window.wagtailStreamField.blocks);
 
   refreshPasteButtons();
   // Blocks copied in another tab.

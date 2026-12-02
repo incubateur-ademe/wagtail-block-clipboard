@@ -40,9 +40,9 @@ No migration, no setting.
 
 ## How it hooks into Wagtail
 
-Wagtail has no extension point for block actions, so `block-clipboard.js` wraps two methods
-of the `StreamBlock` and `ListBlock` classes Wagtail exposes on `window.wagtailStreamField`,
-and `apps.py` adds the Python class path of each block to what the admin receives
+Wagtail has no extension point for block actions, so `block-clipboard.js`, loaded on editing
+views with the `insert_editor_js` hook, wraps two methods of the `StreamBlock` and `ListBlock`
+classes Wagtail exposes on `window.wagtailStreamField`, and `apps.py` adds the Python class path of each block to what the admin receives
 (`meta.blockClass`). Both rely on Wagtail internals, hence the pin on a single Wagtail
 feature release: check the admin after an upgrade.
 

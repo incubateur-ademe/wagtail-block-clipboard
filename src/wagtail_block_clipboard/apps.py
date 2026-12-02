@@ -1,7 +1,4 @@
-from functools import wraps
-
 from django.apps import AppConfig
-from django.utils.translation import gettext_lazy as _
 
 
 def expose_block_class(adapter_class):
@@ -12,7 +9,6 @@ def expose_block_class(adapter_class):
     copied block is the one a field accepts."""
     js_args = adapter_class.js_args
 
-    @wraps(js_args)
     def js_args_with_block_class(self, block):
         args = js_args(self, block)
         # The meta dict is the last argument of every block adapter.
@@ -24,7 +20,6 @@ def expose_block_class(adapter_class):
 
 class WagtailBlockClipboardConfig(AppConfig):
     name = "wagtail_block_clipboard"
-    verbose_name = _("Block clipboard")
 
     def ready(self):
         from wagtail.blocks.field_block import FieldBlockAdapter
