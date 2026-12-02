@@ -1,6 +1,6 @@
 [project]
 name = "wagtail-block-clipboard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Copy StreamField blocks and paste them in other fields and pages of the Wagtail admin."
 readme = "README.md"
 license = "MIT"
